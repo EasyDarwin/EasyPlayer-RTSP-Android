@@ -115,6 +115,7 @@ public class Client implements Closeable {
         void onMediaInfoCallBack(int _channelId, MediaInfo mi);
 
         void onEvent(int _channelId, int err, int info, String msg);
+//        void onEvent(int _channelId, int err, int info);
 
         void sendSeiData(byte[] sei);
     }
@@ -345,11 +346,11 @@ public class Client implements Closeable {
         }
     }
 
-    private static void onEvent(int channel, int err, int state, String msg) {
+    private static void onEvent(int channel, int err, int state) {
         synchronized (sCallbacks) {
             final SourceCallBack callBack = sCallbacks.get(channel);
             if (callBack != null) {
-                callBack.onEvent(channel, err, state, msg);
+                callBack.onEvent(channel, err, state,"");
             }
         }
     }
