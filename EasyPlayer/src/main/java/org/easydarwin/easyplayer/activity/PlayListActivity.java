@@ -11,7 +11,8 @@ import android.databinding.DataBindingUtil;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.support.v4.app.ActivityCompat;
 import android.support.v4.app.ActivityOptionsCompat;
 import android.support.v4.widget.SwipeRefreshLayout;
@@ -19,9 +20,8 @@ import android.support.v7.app.AppCompatActivity;
 import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.support.v7.app.AlertDialog;
-import android.support.v7.widget.SwitchCompat;
 import android.text.TextUtils;
-import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -36,6 +36,7 @@ import android.widget.Toast;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.signature.StringSignature;
+import com.umeng.commonsdk.UMConfigure;
 
 import org.easydarwin.easyplayer.BuildConfig;
 import org.easydarwin.easyplayer.R;
@@ -48,20 +49,22 @@ import org.easydarwin.easyplayer.util.SPUtil;
 import org.easydarwin.update.UpdateMgr;
 
 import java.io.File;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 
 import static org.easydarwin.update.UpdateMgr.MY_PERMISSIONS_REQUEST_WRITE_EXTERNAL_STORAGE;
 
 /**
  * 视频广场
- * */
+ *
+ */
 public class PlayListActivity extends AppCompatActivity implements View.OnClickListener, View.OnLongClickListener {
+
+    private static final String TAG = PlayListActivity.class.getSimpleName();
 
     private static final int REQUEST_PLAY = 1000;
     public static final int REQUEST_CAMERA_PERMISSION = 1001;
     private static final int REQUEST_SCAN_TEXT_URL = 1003;      // 扫描二维码
+
 
     public static final String EXTRA_BOOLEAN_SELECT_ITEM_TO_PLAY = "extra-boolean-select-item-to-play";
 
@@ -80,6 +83,9 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        Log.i(TAG, "初始化项目");
+
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             View decorView = getWindow().getDecorView();
             decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -95,7 +101,8 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
         mCursor = TheApp.sDB.query(VideoSource.TABLE_NAME, null, null, null, null, null, null);
         if (!mCursor.moveToFirst()) {
             ContentValues cv = new ContentValues();
-            cv.put(VideoSource.URL, "rtsp://184.72.239.149/vod/mp4://BigBuckBunny_175k.mov");
+            String default_url = getString(R.string.rtsp_url);
+            cv.put(VideoSource.URL,default_url);
             cv.put(VideoSource.TRANSPORT_MODE, VideoSource.TRANSPORT_MODE_TCP);
             cv.put(VideoSource.SEND_OPTION, VideoSource.SEND_OPTION_TRUE);
 
@@ -199,6 +206,9 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
 
         update = new UpdateMgr(this);
         update.checkUpdate(url);
+
+        initBugly();
+
     }
 
     @Override
@@ -212,8 +222,7 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
         switch (requestCode) {
             case MY_PERMISSIONS_REQUEST_WRITE_EXTERNAL_STORAGE:
                 // If request is cancelled, the result arrays are empty.
-                if (grantResults.length > 0
-                        && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     update.doDownload();
                 }
             case REQUEST_CAMERA_PERMISSION: {
@@ -277,21 +286,16 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
                     if (i == 0) {
                         displayDialog(pos);
                     } else {
-                        new AlertDialog
-                                .Builder(PlayListActivity.this)
-                                .setMessage("确定要删除该地址吗？")
-                                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
-                                    @Override
-                                    public void onClick(DialogInterface dialogInterface, int i) {
-                                        mCursor.moveToPosition(pos);
-                                        TheApp.sDB.delete(VideoSource.TABLE_NAME, VideoSource._ID + "=?", new String[]{String.valueOf(mCursor.getInt(mCursor.getColumnIndex(VideoSource._ID)))});
-                                        mCursor.close();
-                                        mCursor = TheApp.sDB.query(VideoSource.TABLE_NAME, null, null, null, null, null, null);
-                                        mRecyclerView.getAdapter().notifyItemRemoved(pos);
-                                    }
-                                })
-                                .setNegativeButton("取消", null)
-                                .show();
+                        new AlertDialog.Builder(PlayListActivity.this).setMessage("确定要删除该地址吗？").setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialogInterface, int i) {
+                                mCursor.moveToPosition(pos);
+                                TheApp.sDB.delete(VideoSource.TABLE_NAME, VideoSource._ID + "=?", new String[]{String.valueOf(mCursor.getInt(mCursor.getColumnIndex(VideoSource._ID)))});
+                                mCursor.close();
+                                mCursor = TheApp.sDB.query(VideoSource.TABLE_NAME, null, null, null, null, null, null);
+                                mRecyclerView.getAdapter().notifyItemRemoved(pos);
+                            }
+                        }).setNegativeButton("取消", null).show();
                     }
                 }
             }).show();
@@ -351,8 +355,7 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
             @Override
             public void onClick(View v) {
                 // 动态获取camera和audio权限
-                if (ActivityCompat.checkSelfPermission(PlayListActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
-                        || ActivityCompat.checkSelfPermission(PlayListActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                if (ActivityCompat.checkSelfPermission(PlayListActivity.this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED || ActivityCompat.checkSelfPermission(PlayListActivity.this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(PlayListActivity.this, new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, REQUEST_CAMERA_PERMISSION);
                 } else {
                     toScanQRActivity();
@@ -360,53 +363,48 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
             }
         });
 
-        final AlertDialog dlg = new AlertDialog.Builder(PlayListActivity.this)
-                .setView(view)
-                .setTitle("请输入播放地址")
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialogInterface, int i) {
-                        String url = String.valueOf(edit.getText());
+        final AlertDialog dlg = new AlertDialog.Builder(PlayListActivity.this).setView(view).setTitle("请输入播放地址").setPositiveButton("确定", new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialogInterface, int i) {
+                String url = String.valueOf(edit.getText());
 
-                        if (TextUtils.isEmpty(url)) {
-                            return;
-                        }
+                if (TextUtils.isEmpty(url)) {
+                    return;
+                }
 
-                        if (url.toLowerCase().indexOf("rtsp://") != 0) {
-                            Toast.makeText(PlayListActivity.this,"不是合法的RTSP地址，请重新添加.",Toast.LENGTH_SHORT).show();
-                            return;
-                        }
+                if (url.toLowerCase().indexOf("rtsp://") != 0) {
+                    Toast.makeText(PlayListActivity.this, "不是合法的RTSP地址，请重新添加.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
 
-                        ContentValues cv = new ContentValues();
-                        cv.put(VideoSource.URL, url);
+                ContentValues cv = new ContentValues();
+                cv.put(VideoSource.URL, url);
 
-                        if (transportTcp.isChecked()) {
-                            cv.put(VideoSource.TRANSPORT_MODE, VideoSource.TRANSPORT_MODE_TCP);
-                        } else {
-                            cv.put(VideoSource.TRANSPORT_MODE, VideoSource.TRANSPORT_MODE_UDP);
-                        }
+                if (transportTcp.isChecked()) {
+                    cv.put(VideoSource.TRANSPORT_MODE, VideoSource.TRANSPORT_MODE_TCP);
+                } else {
+                    cv.put(VideoSource.TRANSPORT_MODE, VideoSource.TRANSPORT_MODE_UDP);
+                }
 
-                        cv.put(VideoSource.SEND_OPTION, sendOption.isChecked() ? VideoSource.SEND_OPTION_TRUE : VideoSource.SEND_OPTION_FALSE);
+                cv.put(VideoSource.SEND_OPTION, sendOption.isChecked() ? VideoSource.SEND_OPTION_TRUE : VideoSource.SEND_OPTION_FALSE);
 
-                        if (pos > -1) {
-                            final int _id = mCursor.getInt(mCursor.getColumnIndex(VideoSource._ID));
+                if (pos > -1) {
+                    final int _id = mCursor.getInt(mCursor.getColumnIndex(VideoSource._ID));
 
-                            TheApp.sDB.update(VideoSource.TABLE_NAME, cv, VideoSource._ID + "=?", new String[]{String.valueOf(_id)});
+                    TheApp.sDB.update(VideoSource.TABLE_NAME, cv, VideoSource._ID + "=?", new String[]{String.valueOf(_id)});
 
-                            mCursor.close();
-                            mCursor = TheApp.sDB.query(VideoSource.TABLE_NAME, null, null, null, null, null, null);
-                            mRecyclerView.getAdapter().notifyItemChanged(pos);
-                        } else {
-                            TheApp.sDB.insert(VideoSource.TABLE_NAME, null, cv);
+                    mCursor.close();
+                    mCursor = TheApp.sDB.query(VideoSource.TABLE_NAME, null, null, null, null, null, null);
+                    mRecyclerView.getAdapter().notifyItemChanged(pos);
+                } else {
+                    TheApp.sDB.insert(VideoSource.TABLE_NAME, null, cv);
 
-                            mCursor.close();
-                            mCursor = TheApp.sDB.query(VideoSource.TABLE_NAME, null, null, null, null, null, null);
-                            mRecyclerView.getAdapter().notifyItemInserted(mCursor.getCount() - 1);
-                        }
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .create();
+                    mCursor.close();
+                    mCursor = TheApp.sDB.query(VideoSource.TABLE_NAME, null, null, null, null, null, null);
+                    mRecyclerView.getAdapter().notifyItemInserted(mCursor.getCount() - 1);
+                }
+            }
+        }).setNegativeButton("取消", null).create();
 
         dlg.setOnShowListener(new DialogInterface.OnShowListener() {
             @Override
@@ -434,7 +432,7 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
     }
 
     public static boolean isPro() {
-        return  false;
+        return false;
     }
 
     public void onMultiPlay(View view) {
@@ -444,7 +442,8 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
 
     /**
      * 视频源的item
-     * */
+     *
+     */
     class PlayListViewHolder extends RecyclerView.ViewHolder {
         private final TextView mTextView;
         private final TextView mAudienceNumber;
@@ -476,4 +475,20 @@ public class PlayListActivity extends AppCompatActivity implements View.OnClickL
             mRecyclerView.getAdapter().notifyItemChanged(mPos);
         }
     }
+
+    private void initBugly() {
+        // 调试阶段打开日志
+        UMConfigure.setLogEnabled(true);
+        // 初始化友盟
+        UMConfigure.init(getApplicationContext(),"6af3e8be6545637cd6502c40","official", UMConfigure.DEVICE_TYPE_PHONE,  null);
+
+//        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+//            @Override
+//            public void run() {
+//                int[] array = new int[2];
+//                int value = array[10];
+//            }
+//        }, 3000); // 3000 毫秒 = 3 秒
+    }
+
 }

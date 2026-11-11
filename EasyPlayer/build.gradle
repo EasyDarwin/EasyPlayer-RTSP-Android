@@ -9,8 +9,8 @@ android {
         applicationId "org.easydarwin.easyplayer"
         minSdkVersion 21
         targetSdkVersion 31
-        versionCode 14260428
-        versionName "1.4.26.0428"
+        versionCode 14261111
+        versionName "1.4.26.1111"
         testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
         buildConfigField 'boolean', 'YUV_EXPORT', 'false'
 
@@ -44,6 +44,7 @@ android {
         abortOnError false
     }
 }
+
 repositories {
     flatDir {
         dirs 'libs'
@@ -51,6 +52,7 @@ repositories {
     mavenCentral()
     google()
     maven { url "https://jitpack.io" }
+    maven { url 'https://repo1.maven.org/maven2/' }
 }
 dependencies {
     testImplementation 'junit:junit:4.12'
@@ -82,4 +84,8 @@ dependencies {
     androidTestImplementation 'junit:junit:4.12'
 
     implementation 'com.budiyev.android:code-scanner:1.9.4'
+
+    implementation 'com.umeng.umsdk:common:+'//必选
+    implementation 'com.umeng.umsdk:asms:+'//必选
+    implementation 'com.umeng.umsdk:apm:+'    // U-APM，崩溃分析
 }
